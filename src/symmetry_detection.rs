@@ -1,6 +1,22 @@
-/// Symmetry detection in metric patterns.
-/// If room metrics have symmetry groups, the room is predictable and healthy.
-/// Symmetry = stability.
+//! Symmetry detection in metric patterns.
+//! Symmetry is a pattern in the numbers; it does not show that a system is healthy.
+
+/// Longest series examined; the search takes time in the square of the length.
+pub const MAX_SERIES: usize = 10_000;
+
+fn usable(data: &[f64]) -> bool {
+    (4..=MAX_SERIES).contains(&data.len()) && data.iter().all(|x| x.is_finite())
+}
+
+/// 0 for equal values, up to 1 for values of opposite sign.
+fn difference(a: f64, b: f64) -> f64 {
+    let scale = a.abs().max(b.abs());
+    if scale == 0.0 {
+        return 0.0;
+    }
+    let (a, b) = (a / scale, b / scale);
+    (a - b).abs() / (a.abs() + b.abs())
+}
 
 /// A detected symmetry group in time series data.
 #[derive(Debug, Clone, PartialEq)]
@@ -14,7 +30,10 @@ pub enum SymmetryGroup {
     /// Rotational symmetry: values rotate with a shift
     Rotational { shift: usize, strength: f64 },
     /// Combined symmetries
-    Combined { groups: Vec<Box<SymmetryGroup>>, overall_strength: f64 },
+    Combined {
+        groups: Vec<Box<SymmetryGroup>>,
+        overall_strength: f64,
+    },
 }
 
 impl SymmetryGroup {
@@ -25,12 +44,14 @@ impl SymmetryGroup {
             SymmetryGroup::Mirror { strength, .. } => *strength,
             SymmetryGroup::Translational { strength, .. } => *strength,
             SymmetryGroup::Rotational { strength, .. } => *strength,
-            SymmetryGroup::Combined { overall_strength, .. } => *overall_strength,
+            SymmetryGroup::Combined {
+                overall_strength, ..
+            } => *overall_strength,
         }
     }
 
     /// Is this a meaningful symmetry (above noise threshold)?
-    pub fn is_significant(&self, threshold: f64) -> bool {
+    pub fn reaches(&self, threshold: f64) -> bool {
         self.strength() >= threshold
     }
 }
@@ -49,11 +70,10 @@ impl SymmetryDetection {
 
     /// Detect symmetry in a time series.
     pub fn detect_metric_symmetry(&self, time_series: &[f64]) -> SymmetryGroup {
-        if time_series.len() < 4 {
+        if !usable(time_series) {
             return SymmetryGroup::None;
         }
 
-        // Try all symmetry types and pick the strongest
         let mirror = self.detect_mirror(time_series);
         let translational = self.detect_translational(time_series);
         let rotational = self.detect_rotational(time_series);
@@ -89,130 +109,59 @@ impl SymmetryDetection {
         }
     }
 
-    /// Detect mirror symmetry around center.
     fn detect_mirror(&self, data: &[f64]) -> SymmetryGroup {
-        let center = data.len() / 2;
-        let mut total_error = 0.0;
-        let mut count = 0;
-
-        for i in 0..center {
-            let mirror_idx = data.len() - 1 - i;
-            if mirror_idx > center && mirror_idx < data.len() {
-                let range = (data[i] + data[mirror_idx]).abs().max(1e-10);
-                total_error += ((data[i] - data[mirror_idx]).abs() / range).min(1.0);
-                count += 1;
-            }
-        }
-
-        let strength = if count > 0 {
-            1.0 - (total_error / count as f64)
-        } else {
-            0.0
-        };
-
+        let half = data.len() / 2;
+        let total: f64 = (0..half)
+            .map(|i| difference(data[i], data[data.len() - 1 - i]))
+            .sum();
         SymmetryGroup::Mirror {
-            center_index: center,
-            strength: strength.max(0.0),
+            center_index: half,
+            strength: 1.0 - total / half as f64,
         }
     }
 
-    /// Detect translational symmetry (periodicity).
     fn detect_translational(&self, data: &[f64]) -> SymmetryGroup {
         let len = data.len();
-        let _best_period = 1;
-        let mut best_strength = 0.0;
-
-        // Test periods from 2 to half the series length
-        for period in 2..=(len / 2) {
-            let mut total_error = 0.0;
-            let mut count = 0;
-
-            for i in 0..len {
-                if i + period < len {
-                    let range = (data[i] + data[i + period]).abs().max(1e-10);
-                    total_error += ((data[i] - data[i + period]).abs() / range).min(1.0);
-                    count += 1;
-                }
-            }
-
-            if count > 0 {
-                let strength = 1.0 - (total_error / count as f64);
-                if strength > best_strength {
-                    best_strength = strength;
-                    // We'd capture best_period but borrow issues; recalculate below
-                }
+        let mut best = (2, 0.0);
+        for period in 2..=len / 2 {
+            let total: f64 = (0..len - period)
+                .map(|i| difference(data[i], data[i + period]))
+                .sum();
+            let strength = 1.0 - total / (len - period) as f64;
+            if strength > best.1 {
+                best = (period, strength);
             }
         }
-
-        // Find the best period again
-        let mut best_period = 2;
-        best_strength = 0.0;
-        for period in 2..=(len / 2) {
-            let mut total_error = 0.0;
-            let mut count = 0;
-            for i in 0..len {
-                if i + period < len {
-                    let range = (data[i] + data[i + period]).abs().max(1e-10);
-                    total_error += ((data[i] - data[i + period]).abs() / range).min(1.0);
-                    count += 1;
-                }
-            }
-            if count > 0 {
-                let strength = 1.0 - (total_error / count as f64);
-                if strength > best_strength {
-                    best_strength = strength;
-                    best_period = period;
-                }
-            }
-        }
-
         SymmetryGroup::Translational {
-            period: best_period,
-            strength: best_strength.max(0.0),
+            period: best.0,
+            strength: best.1,
         }
     }
 
-    /// Detect rotational symmetry (values shifted by a constant offset repeat).
+    /// How closely the series matches itself when turned round by `shift`.
     fn detect_rotational(&self, data: &[f64]) -> SymmetryGroup {
         let len = data.len();
-        let mut best_shift = 1;
-        let mut best_strength = 0.0;
-
-        for shift in 1..=(len / 2) {
-            let mut total_error = 0.0;
-            let mut count = 0;
-
-            for i in 0..len {
-                let _j = (i + shift) % len;
-                // Rotational symmetry: data[i] - data[j] should be roughly constant
-                if i > 0 {
-                    let diff_i = data[i] - data[(i + shift) % len];
-                    let diff_prev = data[i - 1] - data[(i - 1 + shift) % len];
-                    let range = (diff_i.abs() + diff_prev.abs()).max(1e-10);
-                    total_error += ((diff_i - diff_prev).abs() / range).min(1.0);
-                    count += 1;
-                }
-            }
-
-            if count > 0 {
-                let strength = 1.0 - (total_error / count as f64);
-                if strength > best_strength {
-                    best_strength = strength;
-                    best_shift = shift;
-                }
+        let mut best = (1, 0.0);
+        for shift in 1..=len / 2 {
+            let total: f64 = (0..len)
+                .map(|i| difference(data[i], data[(i + shift) % len]))
+                .sum();
+            let strength = 1.0 - total / len as f64;
+            if strength > best.1 {
+                best = (shift, strength);
             }
         }
-
         SymmetryGroup::Rotational {
-            shift: best_shift,
-            strength: best_strength.max(0.0),
+            shift: best.0,
+            strength: best.1,
         }
     }
 
-    /// Health score based on symmetry: more symmetry = healthier room.
-    pub fn symmetry_health_score(&self, time_series: &[f64]) -> f64 {
-        let symmetry = self.detect_metric_symmetry(time_series);
-        symmetry.strength()
+    /// The strength of the best symmetry found, or `None` for a series that
+    /// cannot be examined: fewer than 4 or more than [`MAX_SERIES`] points, or
+    /// any value that is not finite.
+    pub fn symmetry_health_score(&self, time_series: &[f64]) -> Option<f64> {
+        usable(time_series).then(|| self.detect_metric_symmetry(time_series).strength())
     }
 }
 

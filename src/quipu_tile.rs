@@ -1,5 +1,5 @@
-/// Quipu encoding for tile compression — encode tile values as hierarchical knot sequences.
-/// Inspired by Incan quipu: data as knotted cords with checksum validation.
+//! Quipu encoding for tile compression — encode tile values as hierarchical knot sequences.
+//! Inspired by Incan quipu: data as knotted cords with checksum validation.
 
 /// A single knot in a quipu cord.
 #[derive(Debug, Clone, PartialEq)]
@@ -8,6 +8,8 @@ pub enum Knot {
     Digit(u8),
     /// A branch point leading to sub-cords
     Branch(CordTree),
+    /// Marks a negative value; first knot of a branch.
+    Minus,
 }
 
 /// A cord tree: hierarchical representation of tile values.
@@ -26,24 +28,30 @@ impl CordTree {
         cord
     }
 
+    /// FNV-1a over every knot in order, with branch starts and ends.
     fn compute_checksum(&self) -> u64 {
-        // Simple hash: sum of digit values with positional weighting
-        let mut hash: u64 = 0;
-        Self::hash_knots(&self.knots, &mut hash, 1);
-        hash
-    }
-
-    fn hash_knots(knots: &[Knot], hash: &mut u64, depth: u64) {
-        for (i, knot) in knots.iter().enumerate() {
-            match knot {
-                Knot::Digit(d) => {
-                    *hash = hash.wrapping_add((*d as u64).wrapping_mul((i as u64 + 1) * depth * 31));
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |byte: u8| hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        // An explicit stack, so that deep nesting cannot overflow the call stack.
+        let mut stack = vec![self.knots.iter()];
+        while let Some(top) = stack.last_mut() {
+            match top.next() {
+                Some(Knot::Digit(d)) => {
+                    mix(1);
+                    mix(*d);
                 }
-                Knot::Branch(sub) => {
-                    Self::hash_knots(&sub.knots, hash, depth + 1);
+                Some(Knot::Minus) => mix(2),
+                Some(Knot::Branch(sub)) => {
+                    mix(3);
+                    stack.push(sub.knots.iter());
+                }
+                None => {
+                    mix(4);
+                    stack.pop();
                 }
             }
         }
+        hash
     }
 
     /// Validate the cord tree against its checksum.
@@ -54,17 +62,15 @@ impl CordTree {
     /// Count total knots including branches.
     pub fn knot_count(&self) -> usize {
         let mut count = 0;
-        self.count_recursive(&mut count);
-        count
-    }
-
-    fn count_recursive(&self, count: &mut usize) {
-        for knot in &self.knots {
-            *count += 1;
-            if let Knot::Branch(sub) = knot {
-                sub.count_recursive(count);
-            }
+        let mut stack = vec![self];
+        while let Some(cord) = stack.pop() {
+            count += cord.knots.len();
+            stack.extend(cord.knots.iter().filter_map(|k| match k {
+                Knot::Branch(sub) => Some(sub),
+                _ => None,
+            }));
         }
+        count
     }
 }
 
@@ -79,66 +85,69 @@ impl QuipuTile {
         Self { precision }
     }
 
-    /// Encode tile values into a quipu cord tree.
-    pub fn encode_tiles(&self, tiles: &[f64]) -> CordTree {
-        let knots: Vec<Knot> = tiles
-            .iter()
-            .map(|&v| {
-                let scaled = (v * 10f64.powi(self.precision as i32)).round() as i64;
-                let digits = self.value_to_knots(scaled.abs(), if scaled < 0 { Some(true) } else { None });
-                if digits.len() == 1 {
-                    digits.into_iter().next().unwrap()
-                } else {
-                    Knot::Branch(CordTree::new(digits))
-                }
-            })
-            .collect();
-        CordTree::new(knots)
+    /// Encode each value, rounded to the chosen number of decimal places.
+    ///
+    /// # Errors
+    ///
+    /// A value that is not finite, or too large to keep every digit at this
+    /// precision (more than 2^53 when scaled).
+    pub fn encode_tiles(&self, tiles: &[f64]) -> Result<CordTree, String> {
+        let scale = 10f64.powi(i32::from(self.precision));
+        let mut knots = Vec::with_capacity(tiles.len());
+        for &value in tiles {
+            let scaled = (value * scale).round();
+            if !(scaled.is_finite() && scaled.abs() <= 9_007_199_254_740_992.0) {
+                return Err(format!("cannot encode {value} exactly"));
+            }
+            let mut digits: Vec<Knot> = (scaled.abs() as u64)
+                .to_string()
+                .bytes()
+                .map(|b| Knot::Digit(b - b'0'))
+                .collect();
+            if scaled < 0.0 {
+                digits.insert(0, Knot::Minus);
+            }
+            knots.push(if digits.len() == 1 {
+                digits.remove(0)
+            } else {
+                Knot::Branch(CordTree::new(digits))
+            });
+        }
+        Ok(CordTree::new(knots))
     }
 
-    /// Decode a quipu cord tree back to tile values.
+    /// Decode a cord made by [`QuipuTile::encode_tiles`] with the same precision.
+    ///
+    /// # Errors
+    ///
+    /// A checksum that does not match, or a shape that `encode_tiles` does not make.
     pub fn decode_tiles(&self, cord: &CordTree) -> Result<Vec<f64>, String> {
         if !cord.validate() {
             return Err("Checksum mismatch: cord tree is corrupted".into());
         }
-        let mut values = Vec::new();
-        for knot in &cord.knots {
-            let v = self.knot_to_value(knot)?;
-            values.push(v);
-        }
-        Ok(values)
-    }
-
-    fn value_to_knots(&self, value: i64, _negative: Option<bool>) -> Vec<Knot> {
-        if value == 0 {
-            return vec![Knot::Digit(0)];
-        }
-        let mut digits = Vec::new();
-        let mut v = value;
-        while v > 0 {
-            digits.push(Knot::Digit((v % 10) as u8));
-            v /= 10;
-        }
-        digits.reverse();
-        digits
+        cord.knots.iter().map(|k| self.knot_to_value(k)).collect()
     }
 
     fn knot_to_value(&self, knot: &Knot) -> Result<f64, String> {
-        match knot {
-            Knot::Digit(d) => Ok(*d as f64 / 10f64.powi(self.precision as i32)),
-            Knot::Branch(sub) => {
-                let mut value: f64 = 0.0;
-                for knot in &sub.knots {
-                    match knot {
-                        Knot::Digit(d) => {
-                            value = value * 10.0 + *d as f64;
-                        }
-                        Knot::Branch(_) => return Err("Nested branches not supported in decode".into()),
-                    }
-                }
-                Ok(value / 10f64.powi(self.precision as i32))
+        let digits = match knot {
+            Knot::Branch(sub) => sub.knots.as_slice(),
+            single => std::slice::from_ref(single),
+        };
+        let (sign, digits) = match digits {
+            [Knot::Minus, rest @ ..] => (-1.0, rest),
+            _ => (1.0, digits),
+        };
+        if digits.is_empty() {
+            return Err("A value has no digits".into());
+        }
+        let mut value = 0.0;
+        for knot in digits {
+            match knot {
+                Knot::Digit(d) if *d <= 9 => value = value * 10.0 + f64::from(*d),
+                _ => return Err("A value holds something other than digits".into()),
             }
         }
+        Ok(sign * value / 10f64.powi(i32::from(self.precision)))
     }
 }
 

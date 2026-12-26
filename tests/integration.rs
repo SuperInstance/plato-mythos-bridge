@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn kintsugi_system_beauty_untested() {
         let k = kintsugi_health::KintsugiHealth::new();
-        assert!((k.system_beauty() - 0.5).abs() < 0.01);
+        assert_eq!(k.system_beauty(), None);
     }
 
     #[test]
@@ -97,13 +97,22 @@ mod tests {
     fn kintsugi_severity_distribution() {
         let mut k = kintsugi_health::KintsugiHealth::new();
         k.health_as_repair(&kintsugi_health::HealthReport {
-            component: "a".into(), status: kintsugi_health::HealthStatus::Healthy, message: "ok".into(), metric_value: None,
+            component: "a".into(),
+            status: kintsugi_health::HealthStatus::Healthy,
+            message: "ok".into(),
+            metric_value: None,
         });
         k.health_as_repair(&kintsugi_health::HealthReport {
-            component: "b".into(), status: kintsugi_health::HealthStatus::Degraded, message: "slow".into(), metric_value: None,
+            component: "b".into(),
+            status: kintsugi_health::HealthStatus::Degraded,
+            message: "slow".into(),
+            metric_value: None,
         });
         k.health_as_repair(&kintsugi_health::HealthReport {
-            component: "c".into(), status: kintsugi_health::HealthStatus::Faulted, message: "dead".into(), metric_value: None,
+            component: "c".into(),
+            status: kintsugi_health::HealthStatus::Faulted,
+            message: "dead".into(),
+            metric_value: None,
         });
         let (low, mid, high) = k.severity_distribution();
         assert_eq!(low, 1);
@@ -134,7 +143,7 @@ mod tests {
     #[test]
     fn quipu_encode_single_tile() {
         let q = quipu_tile::QuipuTile::new(1);
-        let cord = q.encode_tiles(&[1.0]);
+        let cord = q.encode_tiles(&[1.0]).unwrap();
         assert_eq!(cord.knots.len(), 1);
     }
 
@@ -142,7 +151,7 @@ mod tests {
     fn quipu_roundtrip() {
         let q = quipu_tile::QuipuTile::new(1);
         let tiles = vec![1.0, 2.0, 3.0, 4.0, 5.0];
-        let cord = q.encode_tiles(&tiles);
+        let cord = q.encode_tiles(&tiles).unwrap();
         let decoded = q.decode_tiles(&cord).unwrap();
         assert_eq!(decoded.len(), tiles.len());
         for (a, b) in tiles.iter().zip(decoded.iter()) {
@@ -153,14 +162,14 @@ mod tests {
     #[test]
     fn quipu_checksum_validation() {
         let q = quipu_tile::QuipuTile::new(1);
-        let cord = q.encode_tiles(&[1.0, 2.0]);
+        let cord = q.encode_tiles(&[1.0, 2.0]).unwrap();
         assert!(cord.validate());
     }
 
     #[test]
     fn quipu_corruption_detected() {
         let q = quipu_tile::QuipuTile::new(1);
-        let mut cord = q.encode_tiles(&[1.0, 2.0]);
+        let mut cord = q.encode_tiles(&[1.0, 2.0]).unwrap();
         cord.checksum = 99999;
         assert!(!cord.validate());
     }
@@ -168,7 +177,7 @@ mod tests {
     #[test]
     fn quipu_decode_corrupted_fails() {
         let q = quipu_tile::QuipuTile::new(1);
-        let mut cord = q.encode_tiles(&[1.0]);
+        let mut cord = q.encode_tiles(&[1.0]).unwrap();
         cord.checksum = 0;
         assert!(q.decode_tiles(&cord).is_err());
     }
@@ -176,7 +185,7 @@ mod tests {
     #[test]
     fn quipu_zero_tile() {
         let q = quipu_tile::QuipuTile::new(1);
-        let cord = q.encode_tiles(&[0.0]);
+        let cord = q.encode_tiles(&[0.0]).unwrap();
         assert_eq!(cord.knots.len(), 1);
         let decoded = q.decode_tiles(&cord).unwrap();
         assert!((decoded[0]).abs() < 0.01);
@@ -185,7 +194,7 @@ mod tests {
     #[test]
     fn quipu_knot_count() {
         let q = quipu_tile::QuipuTile::new(1);
-        let cord = q.encode_tiles(&[5.0]);
+        let cord = q.encode_tiles(&[5.0]).unwrap();
         assert!(cord.knot_count() >= 1);
     }
 
@@ -193,14 +202,14 @@ mod tests {
     fn quipu_large_values() {
         let q = quipu_tile::QuipuTile::new(2);
         let tiles = vec![99.99, 100.00, 0.01];
-        let cord = q.encode_tiles(&tiles);
+        let cord = q.encode_tiles(&tiles).unwrap();
         assert!(cord.validate());
     }
 
     #[test]
     fn quipu_empty_tiles() {
         let q = quipu_tile::QuipuTile::new(1);
-        let cord = q.encode_tiles(&[]);
+        let cord = q.encode_tiles(&[]).unwrap();
         assert_eq!(cord.knots.len(), 0);
         assert!(cord.validate());
     }
@@ -208,7 +217,7 @@ mod tests {
     #[test]
     fn quipu_default() {
         let q = quipu_tile::QuipuTile::default();
-        let cord = q.encode_tiles(&[3.0]);
+        let cord = q.encode_tiles(&[3.0]).unwrap();
         assert!(cord.validate());
     }
 
@@ -216,9 +225,11 @@ mod tests {
 
     #[test]
     fn songline_build_graph() {
-        let graph = songline_navigation::SonglineNavigation::build_tile_graph(
-            &["room-A".into(), "room-B".into(), "room-C".into()],
-        );
+        let graph = songline_navigation::SonglineNavigation::build_tile_graph(&[
+            "room-A".into(),
+            "room-B".into(),
+            "room-C".into(),
+        ]);
         assert_eq!(graph.rooms().len(), 3);
     }
 
@@ -363,7 +374,7 @@ mod tests {
         gm.add_room("room-1".into());
         gm.record("room-1", "check".into());
         gm.record("room-1", "check".into());
-        assert!(gm.system_health() > 0.0);
+        assert!(gm.system_health().unwrap() > 0.0);
     }
 
     #[test]
@@ -387,7 +398,7 @@ mod tests {
     #[test]
     fn griot_default() {
         let gm = griot_memory::GriotMemory::default();
-        assert!(gm.system_health() > 0.0); // empty rooms = healthy
+        assert_eq!(gm.system_health(), None); // nothing recorded is not known
     }
 
     #[test]
@@ -407,9 +418,13 @@ mod tests {
         c2.set("timeout", 20.0);
         consensus.add_room("A".into(), c1);
         consensus.add_room("B".into(), c2);
-        let (result, history) = consensus.negotiate(50);
+        let (result, history) = consensus.negotiate(50).unwrap();
         let timeout = result.get("timeout").unwrap();
-        assert!((timeout - 15.0).abs() < 0.5, "Expected ~15.0, got {}", timeout);
+        assert!(
+            (timeout - 15.0).abs() < 0.5,
+            "Expected ~15.0, got {}",
+            timeout
+        );
         assert!(history.last().unwrap().converged);
     }
 
@@ -425,7 +440,7 @@ mod tests {
         consensus.add_room("A".into(), c1);
         consensus.add_room("B".into(), c2);
         consensus.add_room("C".into(), c3);
-        let (result, _) = consensus.negotiate(50);
+        let (result, _) = consensus.negotiate(50).unwrap();
         assert!((result.get("max_conn").unwrap() - 10.0).abs() < 1.0);
     }
 
@@ -438,7 +453,7 @@ mod tests {
         c2.set("val", 100.0);
         consensus.add_room("A".into(), c1);
         consensus.add_room("B".into(), c2);
-        let (_, history) = consensus.negotiate(50);
+        let (_, history) = consensus.negotiate(50).unwrap();
         // Delta should decrease over rounds
         assert!(history.len() > 1);
         assert!(history.last().unwrap().max_delta <= history.first().unwrap().max_delta);
@@ -456,7 +471,7 @@ mod tests {
     #[test]
     fn palaver_empty_negotiation() {
         let mut consensus = palaver_consensus::RoomConsensus::new(0.01, 10);
-        let (result, history) = consensus.negotiate(5);
+        let (result, history) = consensus.negotiate(5).unwrap();
         assert!(result.settings.is_empty());
         assert!(history.is_empty());
     }
@@ -486,7 +501,7 @@ mod tests {
         c2.set("y", 20.0);
         consensus.add_room("A".into(), c1);
         consensus.add_room("B".into(), c2);
-        let (result, _) = consensus.negotiate(50);
+        let (result, _) = consensus.negotiate(50).unwrap();
         assert!((result.get("x").unwrap() - 5.0).abs() < 1.0);
         assert!((result.get("y").unwrap() - 15.0).abs() < 1.0);
     }
@@ -524,20 +539,26 @@ mod tests {
         let det = symmetry_detection::SymmetryDetection::new(0.3);
         let data = vec![1.0, 2.0, 3.0, 3.0, 2.0, 1.0];
         let score = det.symmetry_health_score(&data);
-        assert!(score > 0.5);
+        assert!(score.unwrap() > 0.5);
     }
 
     #[test]
     fn symmetry_group_strength() {
-        let sym = symmetry_detection::SymmetryGroup::Translational { period: 4, strength: 0.75 };
+        let sym = symmetry_detection::SymmetryGroup::Translational {
+            period: 4,
+            strength: 0.75,
+        };
         assert!((sym.strength() - 0.75).abs() < 0.01);
     }
 
     #[test]
     fn symmetry_significance() {
-        let sym = symmetry_detection::SymmetryGroup::Mirror { center_index: 3, strength: 0.5 };
-        assert!(sym.is_significant(0.3));
-        assert!(!sym.is_significant(0.6));
+        let sym = symmetry_detection::SymmetryGroup::Mirror {
+            center_index: 3,
+            strength: 0.5,
+        };
+        assert!(sym.reaches(0.3));
+        assert!(!sym.reaches(0.6));
     }
 
     #[test]
