@@ -1,6 +1,5 @@
 /// Palaver consensus for room configuration — rooms negotiate config via iterative convergence.
 /// Inspired by the African tradition of palaver: sitting together until agreement is reached.
-
 use std::collections::HashMap;
 
 /// A room's configuration proposal.
@@ -88,7 +87,10 @@ impl RoomConsensus {
                     .copied()
                     .collect();
                 if !values.is_empty() {
-                    means.insert(key.clone(), values.iter().sum::<f64>() / values.len() as f64);
+                    means.insert(
+                        key.clone(),
+                        values.iter().sum::<f64>() / values.len() as f64,
+                    );
                 }
             }
 

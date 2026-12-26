@@ -14,7 +14,10 @@ pub enum SymmetryGroup {
     /// Rotational symmetry: values rotate with a shift
     Rotational { shift: usize, strength: f64 },
     /// Combined symmetries
-    Combined { groups: Vec<Box<SymmetryGroup>>, overall_strength: f64 },
+    Combined {
+        groups: Vec<Box<SymmetryGroup>>,
+        overall_strength: f64,
+    },
 }
 
 impl SymmetryGroup {
@@ -25,7 +28,9 @@ impl SymmetryGroup {
             SymmetryGroup::Mirror { strength, .. } => *strength,
             SymmetryGroup::Translational { strength, .. } => *strength,
             SymmetryGroup::Rotational { strength, .. } => *strength,
-            SymmetryGroup::Combined { overall_strength, .. } => *overall_strength,
+            SymmetryGroup::Combined {
+                overall_strength, ..
+            } => *overall_strength,
         }
     }
 

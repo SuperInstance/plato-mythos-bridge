@@ -1,6 +1,5 @@
 /// Songline pathfinding for tile routing — route tiles through the system using
 /// navigable knowledge graphs. Prefer well-traveled paths (high traversal count).
-
 use std::collections::HashMap;
 
 /// A room identifier in the PLATO system.
@@ -45,11 +44,14 @@ impl SonglineGraph {
         self.add_room(to.clone());
 
         // Forward edge
-        self.adjacency.entry(from.clone()).or_default().push(SonglineEdge {
-            target: to.clone(),
-            traversal_count: 1,
-            latency_ms,
-        });
+        self.adjacency
+            .entry(from.clone())
+            .or_default()
+            .push(SonglineEdge {
+                target: to.clone(),
+                traversal_count: 1,
+                latency_ms,
+            });
 
         // Reverse edge
         self.adjacency.entry(to).or_default().push(SonglineEdge {

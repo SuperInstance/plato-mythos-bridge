@@ -97,13 +97,22 @@ mod tests {
     fn kintsugi_severity_distribution() {
         let mut k = kintsugi_health::KintsugiHealth::new();
         k.health_as_repair(&kintsugi_health::HealthReport {
-            component: "a".into(), status: kintsugi_health::HealthStatus::Healthy, message: "ok".into(), metric_value: None,
+            component: "a".into(),
+            status: kintsugi_health::HealthStatus::Healthy,
+            message: "ok".into(),
+            metric_value: None,
         });
         k.health_as_repair(&kintsugi_health::HealthReport {
-            component: "b".into(), status: kintsugi_health::HealthStatus::Degraded, message: "slow".into(), metric_value: None,
+            component: "b".into(),
+            status: kintsugi_health::HealthStatus::Degraded,
+            message: "slow".into(),
+            metric_value: None,
         });
         k.health_as_repair(&kintsugi_health::HealthReport {
-            component: "c".into(), status: kintsugi_health::HealthStatus::Faulted, message: "dead".into(), metric_value: None,
+            component: "c".into(),
+            status: kintsugi_health::HealthStatus::Faulted,
+            message: "dead".into(),
+            metric_value: None,
         });
         let (low, mid, high) = k.severity_distribution();
         assert_eq!(low, 1);
@@ -216,9 +225,11 @@ mod tests {
 
     #[test]
     fn songline_build_graph() {
-        let graph = songline_navigation::SonglineNavigation::build_tile_graph(
-            &["room-A".into(), "room-B".into(), "room-C".into()],
-        );
+        let graph = songline_navigation::SonglineNavigation::build_tile_graph(&[
+            "room-A".into(),
+            "room-B".into(),
+            "room-C".into(),
+        ]);
         assert_eq!(graph.rooms().len(), 3);
     }
 
@@ -409,7 +420,11 @@ mod tests {
         consensus.add_room("B".into(), c2);
         let (result, history) = consensus.negotiate(50);
         let timeout = result.get("timeout").unwrap();
-        assert!((timeout - 15.0).abs() < 0.5, "Expected ~15.0, got {}", timeout);
+        assert!(
+            (timeout - 15.0).abs() < 0.5,
+            "Expected ~15.0, got {}",
+            timeout
+        );
         assert!(history.last().unwrap().converged);
     }
 
@@ -529,13 +544,19 @@ mod tests {
 
     #[test]
     fn symmetry_group_strength() {
-        let sym = symmetry_detection::SymmetryGroup::Translational { period: 4, strength: 0.75 };
+        let sym = symmetry_detection::SymmetryGroup::Translational {
+            period: 4,
+            strength: 0.75,
+        };
         assert!((sym.strength() - 0.75).abs() < 0.01);
     }
 
     #[test]
     fn symmetry_significance() {
-        let sym = symmetry_detection::SymmetryGroup::Mirror { center_index: 3, strength: 0.5 };
+        let sym = symmetry_detection::SymmetryGroup::Mirror {
+            center_index: 3,
+            strength: 0.5,
+        };
         assert!(sym.is_significant(0.3));
         assert!(!sym.is_significant(0.6));
     }

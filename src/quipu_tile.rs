@@ -37,7 +37,8 @@ impl CordTree {
         for (i, knot) in knots.iter().enumerate() {
             match knot {
                 Knot::Digit(d) => {
-                    *hash = hash.wrapping_add((*d as u64).wrapping_mul((i as u64 + 1) * depth * 31));
+                    *hash =
+                        hash.wrapping_add((*d as u64).wrapping_mul((i as u64 + 1) * depth * 31));
                 }
                 Knot::Branch(sub) => {
                     Self::hash_knots(&sub.knots, hash, depth + 1);
@@ -85,7 +86,8 @@ impl QuipuTile {
             .iter()
             .map(|&v| {
                 let scaled = (v * 10f64.powi(self.precision as i32)).round() as i64;
-                let digits = self.value_to_knots(scaled.abs(), if scaled < 0 { Some(true) } else { None });
+                let digits =
+                    self.value_to_knots(scaled.abs(), if scaled < 0 { Some(true) } else { None });
                 if digits.len() == 1 {
                     digits.into_iter().next().unwrap()
                 } else {
@@ -133,7 +135,9 @@ impl QuipuTile {
                         Knot::Digit(d) => {
                             value = value * 10.0 + *d as f64;
                         }
-                        Knot::Branch(_) => return Err("Nested branches not supported in decode".into()),
+                        Knot::Branch(_) => {
+                            return Err("Nested branches not supported in decode".into())
+                        }
                     }
                 }
                 Ok(value / 10f64.powi(self.precision as i32))

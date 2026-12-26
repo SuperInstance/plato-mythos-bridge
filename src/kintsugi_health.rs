@@ -1,6 +1,5 @@
 /// Kintsugi approach to system health — errors are golden seams.
 /// System health IS a repair problem, not a monitoring problem.
-
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A golden seam representing a repaired error in the system.
@@ -126,7 +125,11 @@ impl KintsugiHealth {
     /// Count seams by severity range.
     pub fn severity_distribution(&self) -> (usize, usize, usize) {
         let low = self.seams.iter().filter(|s| s.severity < 0.3).count();
-        let mid = self.seams.iter().filter(|s| s.severity >= 0.3 && s.severity < 0.7).count();
+        let mid = self
+            .seams
+            .iter()
+            .filter(|s| s.severity >= 0.3 && s.severity < 0.7)
+            .count();
         let high = self.seams.iter().filter(|s| s.severity >= 0.7).count();
         (low, mid, high)
     }

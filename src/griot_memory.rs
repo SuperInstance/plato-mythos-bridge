@@ -1,6 +1,5 @@
 /// Griot-style room memory — rooms remember their history with exponential decay.
 /// Rooms that maintain their traditions are healthier.
-
 use std::collections::HashMap;
 
 /// A single remembered event.
@@ -124,7 +123,11 @@ impl RoomMemory {
 
     /// Check if a specific tradition is being maintained.
     pub fn tradition_maintained(&self, tradition: &str) -> bool {
-        let count = self.events.iter().filter(|e| e.event_type == tradition).count();
+        let count = self
+            .events
+            .iter()
+            .filter(|e| e.event_type == tradition)
+            .count();
         count >= 2
     }
 }
