@@ -22,7 +22,7 @@ impl RoomConfig {
     }
 
     pub fn get(&self, key: &str) -> Option<f64> {
-        self.settings.get(key).map(|&v| v)
+        self.settings.get(key).copied()
     }
 }
 
@@ -59,7 +59,15 @@ impl RoomConsensus {
     /// Run negotiation for the given number of rounds.
     /// Each round, each setting converges toward the mean.
     /// Returns the consensus config and convergence state.
-    pub fn negotiate(&mut self, rounds: u32) -> (RoomConfig, Vec<ConvergenceState>) {
+    pub fn negotiate(
+        &mut self,
+        rounds: u32,
+    ) -> Result<(RoomConfig, Vec<ConvergenceState>), String> {
+        for proposal in &self.proposals {
+            if let Some((key, value)) = proposal.settings.iter().find(|(_, v)| !v.is_finite()) {
+                return Err(format!("room {:?}: {key:?} is {value}", proposal.room_id));
+            }
+        }
         let mut history = Vec::new();
 
         for round in 1..=rounds.min(self.max_rounds) {
@@ -89,7 +97,7 @@ impl RoomConsensus {
                 if !values.is_empty() {
                     means.insert(
                         key.clone(),
-                        values.iter().sum::<f64>() / values.len() as f64,
+                        values.iter().map(|v| v / values.len() as f64).sum::<f64>(),
                     );
                 }
             }
@@ -102,7 +110,7 @@ impl RoomConsensus {
                         (proposal.settings.get_mut(key), means.get(key))
                     {
                         let old = *current;
-                        *current = *current + (mean - *current) * 0.5; // 50% convergence per round
+                        *current = *current * 0.5 + mean * 0.5; // 50% convergence per round
                         let delta = (old - *current).abs();
                         if delta > max_delta {
                             max_delta = delta;
@@ -125,7 +133,7 @@ impl RoomConsensus {
 
         // Final consensus: average of all proposals
         let consensus = self.compute_consensus();
-        (consensus, history)
+        Ok((consensus, history))
     }
 
     fn compute_consensus(&self) -> RoomConfig {
@@ -148,7 +156,10 @@ impl RoomConsensus {
                 .copied()
                 .collect();
             if !values.is_empty() {
-                consensus.set(key, values.iter().sum::<f64>() / values.len() as f64);
+                consensus.set(
+                    key,
+                    values.iter().map(|v| v / values.len() as f64).sum::<f64>(),
+                );
             }
         }
 

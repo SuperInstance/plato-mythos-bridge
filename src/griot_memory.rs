@@ -26,7 +26,12 @@ impl RoomMemory {
         Self {
             room_id,
             events: Vec::new(),
-            decay_rate: decay_rate.clamp(0.0, 1.0),
+            // An unusable rate means the fastest forgetting, not none.
+            decay_rate: if decay_rate.is_nan() {
+                1.0
+            } else {
+                decay_rate.clamp(0.0, 1.0)
+            },
             current_tick: 0,
             traditions: HashMap::new(),
         }
@@ -43,13 +48,17 @@ impl RoomMemory {
     }
 
     /// Record an event with a specific weight.
-    pub fn record_weighted_event(&mut self, event_type: String, weight: f64) {
+    pub fn record_weighted_event(&mut self, event_type: String, weight: f64) -> bool {
+        if !weight.is_finite() {
+            return false;
+        }
         self.current_tick += 1;
         self.events.push(MemoryEvent {
             event_type,
             weight,
             tick: self.current_tick,
         });
+        true
     }
 
     /// Get memory strengths of all events with exponential decay applied.
@@ -117,6 +126,7 @@ impl RoomMemory {
     }
 
     /// Register a tradition for this room.
+    /// Stored only; no score uses it.
     pub fn add_tradition(&mut self, name: String, importance: f64) {
         self.traditions.insert(name, importance);
     }
@@ -164,12 +174,12 @@ impl GriotMemory {
     }
 
     /// Get the health score based on tradition maintenance across all rooms.
-    pub fn system_health(&self) -> f64 {
+    pub fn system_health(&self) -> Option<f64> {
         if self.rooms.is_empty() {
-            return 1.0;
+            return None;
         }
         let total: f64 = self.rooms.values().map(|r| r.tradition_score()).sum();
-        total / self.rooms.len() as f64
+        Some(total / self.rooms.len() as f64)
     }
 
     /// Get a specific room's memory.
@@ -179,10 +189,13 @@ impl GriotMemory {
 
     /// Get all room scores.
     pub fn all_tradition_scores(&self) -> Vec<(&str, f64)> {
-        self.rooms
+        let mut scores: Vec<(&str, f64)> = self
+            .rooms
             .iter()
             .map(|(id, mem)| (id.as_str(), mem.tradition_score()))
-            .collect()
+            .collect();
+        scores.sort_by(|a, b| a.0.cmp(b.0));
+        scores
     }
 }
 

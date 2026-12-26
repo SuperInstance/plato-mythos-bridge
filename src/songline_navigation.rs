@@ -38,37 +38,38 @@ impl SonglineGraph {
         }
     }
 
-    /// Add an edge between rooms (bidirectional by default).
-    pub fn add_edge(&mut self, from: RoomId, to: RoomId, latency_ms: f64) {
+    /// Join two rooms both ways, or set the latency of the existing edge.
+    /// Returns false, changing nothing, unless `latency_ms` is from 0 to 1e12.
+    pub fn add_edge(&mut self, from: RoomId, to: RoomId, latency_ms: f64) -> bool {
+        if !(0.0..=1e12).contains(&latency_ms) {
+            return false;
+        }
         self.add_room(from.clone());
         self.add_room(to.clone());
-
-        // Forward edge
-        self.adjacency
-            .entry(from.clone())
-            .or_default()
-            .push(SonglineEdge {
-                target: to.clone(),
-                traversal_count: 1,
-                latency_ms,
-            });
-
-        // Reverse edge
-        self.adjacency.entry(to).or_default().push(SonglineEdge {
-            target: from,
-            traversal_count: 1,
-            latency_ms,
-        });
+        for (a, b) in [(&from, &to), (&to, &from)] {
+            let edges = self.adjacency.entry(a.clone()).or_default();
+            match edges.iter_mut().find(|e| &e.target == b) {
+                Some(edge) => edge.latency_ms = latency_ms,
+                None => edges.push(SonglineEdge {
+                    target: b.clone(),
+                    traversal_count: 1,
+                    latency_ms,
+                }),
+            }
+        }
+        true
     }
 
-    /// Record a traversal (increments count on the edge).
+    /// Count one trip along an edge, which makes it cheaper in both directions.
     pub fn record_traversal(&mut self, from: &str, to: &str) {
-        if let Some(edges) = self.adjacency.get_mut(from) {
-            for edge in edges.iter_mut() {
-                if edge.target == to {
-                    edge.traversal_count += 1;
-                    return;
+        for (a, b) in [(from, to), (to, from)] {
+            if let Some(edges) = self.adjacency.get_mut(a) {
+                if let Some(edge) = edges.iter_mut().find(|e| e.target == b) {
+                    edge.traversal_count = edge.traversal_count.saturating_add(1);
                 }
+            }
+            if from == to {
+                break;
             }
         }
     }

@@ -105,16 +105,18 @@ impl KintsugiHealth {
         reports.iter().map(|r| self.health_as_repair(r)).collect()
     }
 
-    /// Overall system beauty: a system with well-repaired faults is more beautiful
-    /// than a system that was never tested.
-    pub fn system_beauty(&self) -> f64 {
-        if self.seams.is_empty() {
-            return 0.5; // Untested — not beautiful, not ugly
+    /// How healthy the reports were: the mean of `1 - severity`, from 0 to 1.
+    /// `None` if there are no reports or a severity is not a finite number.
+    pub fn system_beauty(&self) -> Option<f64> {
+        if self.seams.is_empty() || self.seams.iter().any(|s| !s.severity.is_finite()) {
+            return None;
         }
-        let avg: f64 = self.seams.iter().map(|s| s.beauty()).sum::<f64>() / self.seams.len() as f64;
-        // Bonus for having repaired many things
-        let volume_bonus = (self.seams.len() as f64 * 0.01).min(0.2);
-        (avg + volume_bonus).min(1.0)
+        let total: f64 = self
+            .seams
+            .iter()
+            .map(|s| 1.0 - s.severity.clamp(0.0, 1.0))
+            .sum();
+        Some(total / self.seams.len() as f64)
     }
 
     /// Get all golden seams.

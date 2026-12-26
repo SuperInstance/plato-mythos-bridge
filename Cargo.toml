@@ -1,6 +1,8 @@
 [package]
 name = "plato-mythos-bridge"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
-description = "Bridge connecting PLATO monitoring/signal chain with 7 cultural math traditions"
+repository = "https://github.com/SuperInstance/plato-mythos-bridge"
+description = "Bridge connecting PLATO monitoring/signal chain with 6 cultural math traditions"
+exclude = ["AGENT.md", "memory/", "**/__pycache__/", "*.egg-info/"]
